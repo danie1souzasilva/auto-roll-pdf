@@ -86,10 +86,19 @@
 @layer base {
   * {
     @apply border-border;
+    -webkit-tap-highlight-color: transparent;
   }
   body {
     @apply bg-background text-foreground;
     font-family: var(--font-reading);
+    overscroll-behavior: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  /* Allow text selection in reader area */
+  .reader-selectable {
+    -webkit-user-select: text;
+    user-select: text;
   }
 }
 
@@ -99,5 +108,11 @@
   }
   .font-reading {
     font-family: var(--font-reading);
+  }
+  .safe-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
