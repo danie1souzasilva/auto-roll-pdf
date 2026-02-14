@@ -141,14 +141,14 @@ const Index = () => {
   return (
     <div className="flex h-screen flex-col bg-background">
       {/* Header */}
-      <header className="flex items-center justify-between border-b border-border bg-control px-4 py-3 shadow-control">
+      <header className="safe-top flex items-center justify-between border-b border-border bg-control px-4 py-3 shadow-control">
         <div className="flex items-center gap-3">
           <FileText size={20} className="text-primary" />
           <span className="font-display text-sm font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
             {fileName}
           </span>
         </div>
-        <label className="cursor-pointer rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground font-display hover:bg-secondary/80 transition-colors">
+        <label className="cursor-pointer rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground font-display hover:bg-secondary/80 transition-colors active:scale-95">
           Novo PDF
           <input type="file" accept="application/pdf" className="hidden" onChange={onFileInput} />
         </label>
@@ -161,7 +161,7 @@ const Index = () => {
       >
         <div className="mx-auto max-w-2xl">
           <p
-            className="whitespace-pre-wrap leading-relaxed text-reader-text font-reading animate-fade-in"
+            className="whitespace-pre-wrap leading-relaxed text-reader-text font-reading animate-fade-in reader-selectable"
             style={{ fontSize: `${fontSize}px`, lineHeight: 1.8 }}
           >
             {text}
@@ -171,7 +171,7 @@ const Index = () => {
       </div>
 
       {/* Controls */}
-      <div className="border-t border-border bg-control px-4 py-3 shadow-control">
+      <div className="safe-bottom border-t border-border bg-control px-4 py-3 shadow-control">
         <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
           {/* Font size */}
           <div className="flex items-center gap-1">
