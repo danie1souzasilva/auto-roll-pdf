@@ -1,243 +1,329 @@
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
-import { Upload, Play, Pause, RotateCcw, Minus, Plus, FileText, ChevronUp } from "lucide-react";
+import workerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerSrc;
 
-const Index = () => {
-  const [text, setText] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [isScrolling, setIsScrolling] = useState(false);
-  const [speed, setSpeed] = useState(2);
-  const [isLoading, setIsLoading] = useState(false);
-  const [fontSize, setFontSize] = useState(18);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const animationRef = useRef<number | null>(null);
+export default function Index() {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
 
-  const handleFile = useCallback(async (file: File) => {
-    if (file.type !== "application/pdf") return;
-    setIsLoading(true);
-    setFileName(file.name);
-    try {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const [text, setText] = useState("");
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [speed, setSpeed] = useState(20);
+  const [zoom, setZoom] = useState(1);
+  const [bgColor, setBgColor] = useState("#fdfdfd");
+  const [textColor, setTextColor] = useState("#111111");
+  const [font, setFont] = useState("Georgia");
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const fonts = [
+    "Georgia",
+    "Times New Roman",
+    "Garamond",
+    "Palatino",
+    "Bookman Old Style",
+    "Arial",
+    "Verdana",
+    "Helvetica",
+    "Segoe UI",
+    "Trebuchet MS",
+    "Tahoma",
+    "Courier New",
+    "Consolas",
+    "Lucida Console",
+    "Brush Script MT",
+    "Lucida Handwriting",
+    "Segoe Script",
+    "Apple Chancery",
+    "URW Chancery L",
+    "Comic Sans MS",
+    "cursive",
+  ];
+
+  async function handleUpload(file: File) {
+    const reader = new FileReader();
+
+    reader.onload = async () => {
+      const typedArray = new Uint8Array(reader.result as ArrayBuffer);
+      const pdf = await pdfjsLib.getDocument(typedArray).promise;
+
       let fullText = "";
+
       for (let i = 1; i <= pdf.numPages; i++) {
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        const pageText = content.items
-          .map((item: any) => item.str)
-          .join(" ");
-        fullText += pageText + "\n\n";
+
+        const pageText = content.items.map((item: any) => item.str).join(" ");
+
+        fullText += "\n\n" + pageText;
       }
-      setText(fullText.trim());
-    } catch {
-      setText("Erro ao processar o PDF. Tente outro arquivo.");
-    }
-    setIsLoading(false);
-  }, []);
 
-  const onDrop = useCallback(
-    (e: React.DragEvent) => {
-      e.preventDefault();
-      const file = e.dataTransfer.files[0];
-      if (file) handleFile(file);
-    },
-    [handleFile]
-  );
+      const formatted = fullText
+        .replace(/\s+/g, " ")
+        .replace(/([.!?])\s+/g, "$1\n\n");
 
-  const onFileInput = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      if (file) handleFile(file);
-    },
-    [handleFile]
-  );
+      setText(formatted);
+    };
 
-  // Auto-scroll logic
-  const scroll = useCallback(
-    (timestamp: number) => {
-      if (!scrollRef.current) return;
-      if (lastTimeRef.current) {
-        const delta = timestamp - lastTimeRef.current;
-        scrollRef.current.scrollTop += (speed * delta) / 60;
-      }
-      lastTimeRef.current = timestamp;
-      animationRef.current = requestAnimationFrame(scroll);
-    },
-    [speed]
-  );
+    reader.readAsArrayBuffer(file);
+  }
 
   useEffect(() => {
-    if (isScrolling) {
-      lastTimeRef.current = 0;
-      animationRef.current = requestAnimationFrame(scroll);
-    } else {
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
-    }
-    return () => {
-      if (animationRef.current) cancelAnimationFrame(animationRef.current);
+    if (!isPlaying) return;
+
+    const step = (time: number) => {
+      if (!containerRef.current) return;
+
+      if (!lastTimeRef.current) lastTimeRef.current = time;
+
+      const delta = time - lastTimeRef.current;
+      lastTimeRef.current = time;
+
+      containerRef.current.scrollTop += (speed * delta) / 1000;
+
+      scrollRef.current = requestAnimationFrame(step);
     };
-  }, [isScrolling, scroll]);
 
-  const resetScroll = () => {
-    if (scrollRef.current) scrollRef.current.scrollTop = 0;
-    setIsScrolling(false);
-  };
+    scrollRef.current = requestAnimationFrame(step);
 
-  const adjustSpeed = (delta: number) => {
-    setSpeed((s) => Math.max(0.5, Math.min(10, +(s + delta).toFixed(1))));
-  };
+    return () => {
+      if (scrollRef.current) cancelAnimationFrame(scrollRef.current);
+      lastTimeRef.current = 0;
+    };
+  }, [isPlaying, speed]);
 
-  const adjustFontSize = (delta: number) => {
-    setFontSize((s) => Math.max(12, Math.min(32, s + delta)));
-  };
-
-  if (!text && !isLoading) {
+  if (!text) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background p-4">
-        <label
-          onDrop={onDrop}
-          onDragOver={(e) => e.preventDefault()}
-          className="group flex w-full max-w-lg cursor-pointer flex-col items-center gap-6 rounded-2xl border-2 border-dashed border-border bg-card p-12 transition-all hover:border-primary hover:shadow-control animate-fade-in"
-        >
-          <div className="flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10 text-primary transition-transform group-hover:scale-110">
-            <Upload size={36} />
-          </div>
-          <div className="text-center">
-            <h1 className="font-display text-2xl font-bold text-foreground">
-              Leitor de PDF
-            </h1>
-            <p className="mt-2 text-muted-foreground">
-              Arraste um PDF aqui ou clique para selecionar
-            </p>
-          </div>
+      <div style={uploadScreen}>
+        <h1>Leitor de PDF</h1>
+
+        <label style={uploadBox}>
+          Arraste ou selecione seu PDF
           <input
             type="file"
             accept="application/pdf"
-            className="hidden"
-            onChange={onFileInput}
+            hidden
+            onChange={(e) => {
+              if (e.target.files) handleUpload(e.target.files[0]);
+            }}
           />
-          <div className="rounded-lg bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground font-display">
-            Selecionar arquivo
-          </div>
         </label>
-      </div>
-    );
-  }
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-4 animate-fade-in">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-muted border-t-primary" />
-          <p className="text-muted-foreground font-display">Processando PDF...</p>
-        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex h-screen flex-col bg-background">
-      {/* Header */}
-      <header className="safe-top flex items-center justify-between border-b border-border bg-control px-4 py-3 shadow-control">
-        <div className="flex items-center gap-3">
-          <FileText size={20} className="text-primary" />
-          <span className="font-display text-sm font-semibold text-foreground truncate max-w-[200px] sm:max-w-xs">
-            {fileName}
-          </span>
-        </div>
-        <label className="cursor-pointer rounded-lg bg-secondary px-3 py-1.5 text-xs font-medium text-secondary-foreground font-display hover:bg-secondary/80 transition-colors active:scale-95">
-          Novo PDF
-          <input type="file" accept="application/pdf" className="hidden" onChange={onFileInput} />
-        </label>
-      </header>
-
-      {/* Reader */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto scroll-smooth px-4 py-8 sm:px-8"
-      >
-        <div className="mx-auto max-w-2xl">
-          <p
-            className="whitespace-pre-wrap leading-relaxed text-reader-text font-reading animate-fade-in reader-selectable"
-            style={{ fontSize: `${fontSize}px`, lineHeight: 1.8 }}
-          >
-            {text}
-          </p>
-          <div className="h-[50vh]" />
+    <div style={{ height: "100vh", background: bgColor, color: textColor }}>
+      <div ref={containerRef} style={reader}>
+        <div
+          style={{
+            width: "100%",
+            maxWidth: "clamp(600px, 65vw, 900px)",
+            fontSize: `${18 * zoom}px`,
+            lineHeight: 1.9,
+            fontFamily: font,
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {text}
         </div>
       </div>
 
-      {/* Controls */}
-      <div className="safe-bottom border-t border-border bg-control px-4 py-3 shadow-control">
-        <div className="mx-auto flex max-w-2xl items-center justify-between gap-2">
-          {/* Font size */}
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => adjustFontSize(-2)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title="Diminuir fonte"
-            >
-              <span className="text-xs font-display font-bold">A-</span>
-            </button>
-            <button
-              onClick={() => adjustFontSize(2)}
-              className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title="Aumentar fonte"
-            >
-              <span className="text-sm font-display font-bold">A+</span>
-            </button>
-          </div>
+      {!menuOpen && (
+        <button style={fab} onClick={() => setMenuOpen(true)}>
+          ☰
+        </button>
+      )}
 
-          {/* Scroll controls */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={resetScroll}
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title="Voltar ao início"
-            >
-              <ChevronUp size={18} />
-            </button>
-            <button
-              onClick={() => adjustSpeed(-0.5)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title="Mais devagar"
-            >
-              <Minus size={16} />
-            </button>
-            <button
-              onClick={() => setIsScrolling(!isScrolling)}
-              className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-md hover:opacity-90 transition-all active:scale-95"
-              title={isScrolling ? "Pausar" : "Iniciar auto-scroll"}
-            >
-              {isScrolling ? <Pause size={18} /> : <Play size={18} />}
-            </button>
-            <button
-              onClick={() => adjustSpeed(0.5)}
-              className="flex h-9 w-9 items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-              title="Mais rápido"
-            >
-              <Plus size={16} />
-            </button>
-            <span className="w-14 text-center text-xs font-display font-semibold text-muted-foreground">
-              {speed.toFixed(1)}x
-            </span>
-          </div>
-
-          {/* Reset */}
-          <button
-            onClick={resetScroll}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
-            title="Reiniciar"
-          >
-            <RotateCcw size={16} />
+      {menuOpen && (
+        <div style={menu}>
+          <button style={closeBtn} onClick={() => setMenuOpen(false)}>
+            ✕
           </button>
+
+          <button style={btn} onClick={() => setIsPlaying(!isPlaying)}>
+            {isPlaying ? "Pause" : "Play"}
+          </button>
+
+          <div style={row}>
+            <button
+              style={btn}
+              onClick={() => setSpeed((s) => Math.max(5, s - 5))}
+            >
+              −
+            </button>
+            <span>{speed}px/s</span>
+            <button
+              style={btn}
+              onClick={() => setSpeed((s) => Math.min(300, s + 5))}
+            >
+              +
+            </button>
+          </div>
+
+          <div style={row}>
+            <button
+              style={btn}
+              onClick={() => setZoom((z) => Math.max(0.6, z - 0.1))}
+            >
+              −
+            </button>
+            <span>Zoom</span>
+            <button
+              style={btn}
+              onClick={() => setZoom((z) => Math.min(3, z + 0.1))}
+            >
+              +
+            </button>
+          </div>
+
+          <label style={colorRow}>
+            Fundo
+            <input
+              type="color"
+              value={bgColor}
+              onChange={(e) => setBgColor(e.target.value)}
+            />
+          </label>
+
+          <label style={colorRow}>
+            Texto
+            <input
+              type="color"
+              value={textColor}
+              onChange={(e) => setTextColor(e.target.value)}
+            />
+          </label>
+
+          <select
+            value={font}
+            onChange={(e) => setFont(e.target.value)}
+            style={fontSelect}
+          >
+            {fonts.map((f) => (
+              <option
+                key={f}
+                value={f}
+                style={{
+                  background: "#1a1a1f",
+                  color: "#ffffff",
+                  fontFamily: f,
+                }}
+              >
+                {f}
+              </option>
+            ))}
+          </select>
         </div>
-      </div>
+      )}
     </div>
   );
+}
+
+/* ===== ESTILOS ===== */
+
+const uploadScreen: React.CSSProperties = {
+  height: "100vh",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  alignItems: "center",
+  background: "#0f0f12",
+  color: "#fff",
+  gap: 20,
 };
 
-export default Index;
+const uploadBox: React.CSSProperties = {
+  padding: "18px 32px",
+  border: "1px solid rgba(255,255,255,0.2)",
+  borderRadius: 16,
+  cursor: "pointer",
+  backdropFilter: "blur(10px)",
+};
+
+const reader: React.CSSProperties = {
+  height: "100%",
+  overflowY: "auto",
+  padding: "60px 20px",
+  display: "flex",
+  justifyContent: "center",
+};
+
+const fab: React.CSSProperties = {
+  position: "fixed",
+  right: 20,
+  bottom: 20,
+  width: 56,
+  height: 56,
+  borderRadius: "50%",
+  fontSize: 22,
+  border: "none",
+  background: "rgba(0,0,0,0.7)",
+  color: "#fff",
+  cursor: "pointer",
+  backdropFilter: "blur(10px)",
+  boxShadow: "0 8px 20px rgba(0,0,0,0.25)",
+};
+
+const menu: React.CSSProperties = {
+  position: "fixed",
+  right: 0,
+  top: 0,
+  height: "100%",
+  width: 260,
+  background: "rgba(20,20,25,0.85)",
+  color: "#fff",
+  padding: 18,
+  display: "flex",
+  flexDirection: "column",
+  gap: 14,
+  backdropFilter: "blur(16px)",
+  boxShadow: "-8px 0 24px rgba(0,0,0,0.25)",
+};
+
+const closeBtn: React.CSSProperties = {
+  alignSelf: "flex-end",
+  background: "transparent",
+  border: "none",
+  color: "#aaa",
+  fontSize: 20,
+  cursor: "pointer",
+};
+
+const btn: React.CSSProperties = {
+  padding: "10px 14px",
+  borderRadius: 12,
+  border: "1px solid rgba(255,255,255,0.12)",
+  background: "rgba(255,255,255,0.06)",
+  color: "#fff",
+  cursor: "pointer",
+  backdropFilter: "blur(8px)",
+};
+
+const fontSelect: React.CSSProperties = {
+  padding: "10px 14px",
+  borderRadius: 12,
+  border: "1px solid rgba(255,255,255,0.12)",
+  background: "rgba(255,255,255,0.08)",
+  color: "#fff",
+  cursor: "pointer",
+  backdropFilter: "blur(8px)",
+  outline: "none",
+  fontSize: 14,
+};
+
+const row: React.CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 10,
+};
+
+const colorRow: React.CSSProperties = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  fontSize: 14,
+};
